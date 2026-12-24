@@ -15,10 +15,13 @@ ROOT = Path(__file__).resolve().parents[2]
 HOME = Path.home()
 DEFAULT_CONFIG_DIR = HOME / ".claude"
 SKILL_TEMPLATE = ROOT / "templates" / "delegate-skill.md"
+# The delegate skills call this command to read another profile's usage.
+USAGE_COMMAND = "claude-profile-usage"
+USAGE_SCRIPT = ROOT / "templates" / f"{USAGE_COMMAND}.sh"
 KNOWN_FIELDS = {"command", "share", "description"}
 # Names that would clash with Claude's own commands and folders, with home folders other tools own (~/.local holds
 # binDir), or with Windows device names, kept here too so one config.json works on every platform.
-RESERVED_COMMANDS = {"claude", "claude-instances", "claude-desktop", "claude-code", "local", "config", "cache"}
+RESERVED_COMMANDS = {"claude", "claude-instances", "claude-desktop", "claude-code", "claude-profile-usage", "local", "config", "cache"}
 DEVICE_NAMES = re.compile(r"con|prn|aux|nul|com[0-9]|lpt[0-9]")
 # Marks a folder as a profile this tool created, so it never takes over a folder another program owns.
 PROFILE_MARKER = ".claude-profiles"
@@ -222,6 +225,9 @@ def main(arguments):
 
     # Plan every file first, so a conflict stops the run before anything changes.
     files = [(bin_dir / entry["command"], format_wrapper(entry), GENERATED_MARKER, 0o755) for entry in commands]
+    if commands:
+        usage_script = USAGE_SCRIPT.read_text(encoding="utf-8").replace("\r\n", "\n")
+        files.append((bin_dir / USAGE_COMMAND, usage_script, GENERATED_MARKER, 0o755))
     for target in profiles if commands else []:
         for holder in profiles:
             path = holder["skills_dir"] / f"delegate-to-{target['command']}" / "SKILL.md"

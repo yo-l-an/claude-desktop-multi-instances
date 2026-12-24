@@ -33,6 +33,10 @@ In `-p` mode nobody answers permission prompts, so a tool that needs approval is
 
 Parallel delegated tasks each get their own files or their own `--worktree`.
 
+## Check its usage
+
+When the user asks how much {{COMMAND}} has left, or before handing it a large task, run `claude-profile-usage {{COMMAND}}`. It prints one line per limit, `session` (5 hours) and `weekly_all` (7 days), with the percent used and the reset time in UTC. It runs no model and costs no tokens. On `rate_limit_error`, try once more after a minute. On `not signed in` or `authentication_error`, report the usage as unknown: the sign-in renews the next time {{COMMAND}} runs.
+
 ## Follow up
 
 Run `{{RUN}} -p --resume <same-uuid>` with the follow-up brief on stdin.

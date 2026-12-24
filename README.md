@@ -102,7 +102,7 @@ Each entry under `cli.commands` becomes a command, such as `claude2`, that runs 
 | Field | Meaning |
 | --- | --- |
 | `binDir` | Folder for the commands; it must be in `PATH`. Default `~/.local/bin`. |
-| `command` | Command name, and its profile folder `~/.<command>`. Lowercase letters, numbers, or hyphens. It must not already be a command or an existing non-Claude folder; `claude`, `claude-instances`, `claude-desktop`, `claude-code`, `local`, `config`, `cache`, and Windows device names (`con`, `nul`, `com1`...) are reserved. |
+| `command` | Command name, and its profile folder `~/.<command>`. Lowercase letters, numbers, or hyphens. It must not already be a command or an existing non-Claude folder; `claude`, `claude-instances`, `claude-desktop`, `claude-code`, `claude-profile-usage`, `local`, `config`, `cache`, and Windows device names (`con`, `nul`, `com1`...) are reserved. |
 | `share` | Optional. Files or folders of `~/.claude` linked into the profile, so both use one copy. The sign-in is never shared. |
 | `description` | Optional. One line telling the other profiles when to pick this one, e.g. `"Max plan: long refactors."` |
 
@@ -111,6 +111,8 @@ Choose **Create CLI commands** (`cli` from a terminal), then run `claude2` once 
 ### Delegating between instances
 
 Every profile gets a `delegate-to-<name>` skill for each other profile, including `delegate-to-claude` for your regular one. Ask "have claude2 review this branch": Claude writes a brief, runs `claude2 -p` in the same folder, and checks the answer. The work counts against the second account's limits. To skip the permission prompt on each call, allow `Bash(claude2 *)` in `~/.claude/settings.json`.
+
+Ask "how much does claude2 have left?" and the skill runs `claude-profile-usage claude2`, which the generator installs next to the commands. It reads that account's 5-hour and weekly usage from Anthropic without running a model. Run it yourself too: `claude-profile-usage` alone shows your regular account.
 
 Calls nest at most two deep, so two profiles cannot call each other forever.
 
