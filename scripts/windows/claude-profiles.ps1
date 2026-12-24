@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 
 $actions = [ordered]@{
     'create' = @{ Label = 'Create launchers'; Script = 'generate-launchers.ps1'; Arguments = @('--install') }
+    'cli' = @{ Label = 'Create CLI commands (claude2...)'; Script = 'generate-cli.ps1'; Arguments = @() }
     'sign-in' = @{ Label = 'Sign in a profile'; Script = 'sign-in-profile.ps1'; Arguments = @() }
     'delete' = @{ Label = 'Delete a profile'; Script = 'delete-profile.ps1'; Arguments = @() }
 }
@@ -31,6 +32,7 @@ if ($action -in '--help', '-h') {
 Usage: "Claude Profiles - Windows.cmd" [ACTION [ARGUMENTS...]]
 Without ACTION, choose from a menu.
   create [--validate] [--config FILE] [--output DIR] [--install-dir DIR]
+  cli [--validate] [--config FILE]
   sign-in [PROFILE]
   delete [PROFILE] [--dry-run]
 '@

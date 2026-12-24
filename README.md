@@ -2,9 +2,11 @@
 
 Create launchers for multiple Claude Desktop accounts from one JSON file, on macOS and Windows. Each launcher has a tinted Claude icon, its own name, and a persistent profile, so you can run accounts side by side without signing out.
 
+The same file can also create Claude Code commands such as `claude2`, each with its own sign-in, and let one instance hand tasks to another as a subagent. See [Claude Code commands](#claude-code-commands-claude2).
+
 ## Configuration
 
-Everything runs from one menu: double-click **Claude Profiles - macOS.command** on macOS or **Claude Profiles - Windows.cmd** on Windows, then choose an action (**Create launchers**, **Delete a profile**, and on Windows **Sign in a profile**). From a terminal, pass the action directly, e.g. `create` or `delete work --dry-run`; `--help` lists them.
+Everything runs from one menu: double-click **Claude Profiles - macOS.command** on macOS or **Claude Profiles - Windows.cmd** on Windows, then choose an action (**Create launchers**, **Create CLI commands**, **Delete a profile**, and on Windows **Sign in a profile**). From a terminal, pass the action directly, e.g. `create` or `delete work --dry-run`; `--help` lists them.
 
 Create `config.json` from `config.example.json` and fill in your configuration. Both platforms use the same file.
 
@@ -84,6 +86,51 @@ Preview without changes, from a terminal: `"Claude Profiles - Windows.cmd" delet
 
 To remove only a launcher, delete its config entry and rebuild, then delete the shortcut from the Start Menu's **Claude Profiles** folder yourself.
 
+## Claude Code commands (claude2)
+
+Claude Code reads its sign-in, settings, and history from the folder in `CLAUDE_CONFIG_DIR`. **Create CLI commands** writes one small command per entry of the `cli` section, such as `claude2`, that points Claude Code at its own folder. `claude` keeps your first account, `claude2` signs in with a second one, and both can run at the same time.
+
+```json
+"cli": {
+  "binDir": "~/.local/bin",
+  "commands": [
+    {
+      "command": "claude2",
+      "configDir": "~/.claude2",
+      "share": ["CLAUDE.md", "settings.json", "agents", "commands"],
+      "subagentOf": ["claude"]
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `binDir` | Folder for the commands; it must be in `PATH`. Default `~/.local/bin`, where the native Claude Code installer also puts `claude`. |
+| `command` | Command name: lowercase letters, numbers, or hyphens, starting with a letter. `claude` itself is taken. |
+| `configDir` | The profile folder. Default `~/.<command>`. Use `"default"` for a command that opens your regular `~/.claude` profile, for example `claude1`, so a second profile can call back into the first. |
+| `share` | Optional. Files or folders of `~/.claude` to link into this profile, so both profiles use the same copy. The sign-in (`.credentials.json`) is never shared. Existing files in the profile are never replaced. |
+| `subagentOf` | Optional. Commands whose Claude may delegate to this one: `"claude"` for your regular profile, or another command from the list. Each gets an `ask-<command>` skill. |
+| `description` | Optional. One line added to the skill's description, such as `"Max plan account: use it for long refactors."` |
+
+Run **Create CLI commands** (`cli` from a terminal; `--validate` checks the file only). Then run `claude2` once in a terminal and sign in with the second account; `claude2 auth status` shows which profile and account it uses. Run the action again after any change: it rewrites the commands and skills it made, and removes the ones you deleted from the file. It never touches files it did not create.
+
+On Windows each command is a `.cmd` file for PowerShell and cmd, plus a shell script for Git Bash, which Claude Code uses for its Bash tool. Shared folders are directory junctions. Shared files are symbolic links when Windows allows it (Developer Mode, in **Settings > System > For developers**), otherwise hard links, which stop being shared if a program replaces the file. On macOS and Linux the commands are shell scripts and shared items are symbolic links; the action needs `python3` (on macOS, from the Command Line Tools). On Linux, run `python3 scripts/unix/generate-cli.py`.
+
+### Use one instance as a subagent of another
+
+With `"subagentOf": ["claude"]`, your regular Claude Code gets an `ask-claude2` skill. Ask it to "have claude2 review this branch" or "hand the test fixes to claude2", and it runs `claude2 -p` in the same folder with a self-contained brief, reads the answer, and can follow up in the same conversation. The work runs on the second account's usage limits. Several delegated tasks can run in the background at the same time.
+
+Each delegated call asks for permission to run `claude2` like any other command. To allow it, add `"Bash(claude2 *)"` to `permissions.allow` in `~/.claude/settings.json`.
+
+The delegated instance runs non-interactively, so a tool that would need your approval is refused. The skill tells Claude which flags to pass for read-only work (`--disallowedTools`) and for edits (`--permission-mode acceptEdits`).
+
+Profiles can call each other, but each command refuses to run more than two levels deep (`CLAUDE_PROFILE_DEPTH`), so two profiles cannot keep calling each other. If you share the `skills` folder, `ask-claude2` also appears inside `claude2`; the skill tells it not to call itself.
+
+### Remove
+
+Delete the entry from `cli` and run **Create CLI commands** again: its command and skills are removed. The profile folder, with its sign-in and history, stays; delete it yourself if you no longer need it.
+
 ---
 
-Based on [Philipp Stracker's `--user-data-dir` approach](https://philippstracker.com/multiple-claude-instances/). This is an unofficial launcher; Claude updates may affect profile isolation, MCP, or Cowork behavior.
+Based on [Philipp Stracker's `--user-data-dir` approach](https://philippstracker.com/multiple-claude-instances/). The CLI commands use Claude Code's `CLAUDE_CONFIG_DIR` setting. This is an unofficial launcher; Claude updates may affect profile isolation, MCP, or Cowork behavior.
