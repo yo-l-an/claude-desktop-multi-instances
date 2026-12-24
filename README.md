@@ -2,7 +2,7 @@
 
 Create launchers for multiple Claude Desktop accounts from one JSON file, on macOS and Windows. Each launcher has a tinted Claude icon, its own name, and a persistent profile, so you can run accounts side by side without signing out.
 
-The same file can also create Claude Code commands such as `claude2`, each with its own sign-in, and let one instance hand tasks to another as a subagent. See [Claude Code commands](#claude-code-commands-claude2).
+The same file can also create Claude Code commands such as `claude2`, each with its own sign-in, that delegate tasks to each other. See [Claude Code commands](#claude-code-commands-claude2).
 
 ## Configuration
 
@@ -88,48 +88,36 @@ To remove only a launcher, delete its config entry and rebuild, then delete the 
 
 ## Claude Code commands (claude2)
 
-Claude Code reads its sign-in, settings, and history from the folder in `CLAUDE_CONFIG_DIR`. **Create CLI commands** writes one small command per entry of the `cli` section, such as `claude2`, that points Claude Code at its own folder. `claude` keeps your first account, `claude2` signs in with a second one, and both can run at the same time.
+Each entry under `cli.commands` becomes a command, such as `claude2`, that runs Claude Code with its own profile folder, `~/.claude2`: its own sign-in, settings, and history. `claude` keeps your first account, and both run side by side.
 
 ```json
 "cli": {
   "binDir": "~/.local/bin",
   "commands": [
-    {
-      "command": "claude2",
-      "configDir": "~/.claude2",
-      "share": ["CLAUDE.md", "settings.json", "agents", "commands"],
-      "subagentOf": ["claude"]
-    }
+    { "command": "claude2", "share": ["CLAUDE.md", "settings.json", "agents", "commands"] }
   ]
 }
 ```
 
 | Field | Meaning |
 | --- | --- |
-| `binDir` | Folder for the commands; it must be in `PATH`. Default `~/.local/bin`, where the native Claude Code installer also puts `claude`. |
-| `command` | Command name: lowercase letters, numbers, or hyphens, starting with a letter. `claude` itself is taken. |
-| `configDir` | The profile folder. Default `~/.<command>`. Use `"default"` for a command that opens your regular `~/.claude` profile, for example `claude1`, so a second profile can call back into the first. |
-| `share` | Optional. Files or folders of `~/.claude` to link into this profile, so both profiles use the same copy. The sign-in (`.credentials.json`) is never shared. Existing files in the profile are never replaced. |
-| `subagentOf` | Optional. Commands whose Claude may delegate to this one: `"claude"` for your regular profile, or another command from the list. Each gets an `ask-<command>` skill. |
-| `description` | Optional. One line added to the skill's description, such as `"Max plan account: use it for long refactors."` |
+| `binDir` | Folder for the commands; it must be in `PATH`. Default `~/.local/bin`. |
+| `command` | Command name, and its profile folder `~/.<command>`. Lowercase letters, numbers, or hyphens. |
+| `share` | Optional. Files or folders of `~/.claude` linked into the profile, so both use one copy. The sign-in is never shared. |
+| `description` | Optional. One line telling the other profiles when to pick this one, e.g. `"Max plan: long refactors."` |
 
-Run **Create CLI commands** (`cli` from a terminal; `--validate` checks the file only). Then run `claude2` once in a terminal and sign in with the second account; `claude2 auth status` shows which profile and account it uses. Run the action again after any change: it rewrites the commands and skills it made, and removes the ones you deleted from the file. It never touches files it did not create.
+Choose **Create CLI commands** (`cli` from a terminal), then run `claude2` once and sign in with the second account. Run the action again after editing the file: it updates what it created, removes what you deleted, and leaves everything else alone. A deleted entry keeps its profile folder; remove that yourself.
 
-On Windows each command is a `.cmd` file for PowerShell and cmd, plus a shell script for Git Bash, which Claude Code uses for its Bash tool. Shared folders are directory junctions. Shared files are symbolic links when Windows allows it (Developer Mode, in **Settings > System > For developers**), otherwise hard links, which stop being shared if a program replaces the file. On macOS and Linux the commands are shell scripts and shared items are symbolic links; the action needs `python3` (on macOS, from the Command Line Tools). On Linux, run `python3 scripts/unix/generate-cli.py`.
+### Delegating between instances
 
-### Use one instance as a subagent of another
+Every profile gets a `delegate-to-<name>` skill for each other profile, including `delegate-to-claude` for your regular one. Ask "have claude2 review this branch": Claude writes a brief, runs `claude2 -p` in the same folder, and checks the answer. The work counts against the second account's limits. To skip the permission prompt on each call, allow `Bash(claude2 *)` in `~/.claude/settings.json`.
 
-With `"subagentOf": ["claude"]`, your regular Claude Code gets an `ask-claude2` skill. Ask it to "have claude2 review this branch" or "hand the test fixes to claude2", and it runs `claude2 -p` in the same folder with a self-contained brief, reads the answer, and can follow up in the same conversation. The work runs on the second account's usage limits. Several delegated tasks can run in the background at the same time.
+Calls nest at most two deep, so two profiles cannot call each other forever.
 
-Each delegated call asks for permission to run `claude2` like any other command. To allow it, add `"Bash(claude2 *)"` to `permissions.allow` in `~/.claude/settings.json`.
+### Platform notes
 
-The delegated instance runs non-interactively, so a tool that would need your approval is refused. The skill tells Claude which flags to pass for read-only work (`--disallowedTools`) and for edits (`--permission-mode acceptEdits`).
-
-Profiles can call each other, but each command refuses to run more than two levels deep (`CLAUDE_PROFILE_DEPTH`), so two profiles cannot keep calling each other. If you share the `skills` folder, `ask-claude2` also appears inside `claude2`; the skill tells it not to call itself.
-
-### Remove
-
-Delete the entry from `cli` and run **Create CLI commands** again: its command and skills are removed. The profile folder, with its sign-in and history, stays; delete it yourself if you no longer need it.
+- **Windows:** each command is a `.cmd` file plus a shell script for Git Bash, which Claude Code's Bash tool uses. Shared folders are junctions. Shared files are symbolic links when Developer Mode is on (Windows 10: **Settings > Update & Security > For developers**; Windows 11: **Settings > System > For developers**), otherwise hard links, which stop sharing once a program replaces the file.
+- **macOS and Linux:** commands are shell scripts and shared items are symbolic links. Needs `python3` (on macOS, from the Command Line Tools). On Linux, run `python3 scripts/unix/generate-cli.py`.
 
 ---
 

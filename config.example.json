@@ -6,12 +6,7 @@
   "cli": {
     "binDir": "~/.local/bin",
     "commands": [
-      {
-        "command": "claude2",
-        "configDir": "~/.claude2",
-        "share": ["CLAUDE.md", "settings.json", "agents", "commands"],
-        "subagentOf": ["claude"]
-      }
+      { "command": "claude2", "share": ["CLAUDE.md", "settings.json", "agents", "commands"] }
     ]
   }
 }
