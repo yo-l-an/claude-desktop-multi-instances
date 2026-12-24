@@ -102,7 +102,7 @@ Each entry under `cli.commands` becomes a command, such as `claude2`, that runs 
 | Field | Meaning |
 | --- | --- |
 | `binDir` | Folder for the commands; it must be in `PATH`. Default `~/.local/bin`. |
-| `command` | Command name, and its profile folder `~/.<command>`. Lowercase letters, numbers, or hyphens. |
+| `command` | Command name, and its profile folder `~/.<command>`. Lowercase letters, numbers, or hyphens. It must not already be a command or an existing non-Claude folder; `claude`, `claude-instances`, `claude-desktop`, `claude-code`, `local`, `config`, `cache`, and Windows device names (`con`, `nul`, `com1`...) are reserved. |
 | `share` | Optional. Files or folders of `~/.claude` linked into the profile, so both use one copy. The sign-in is never shared. |
 | `description` | Optional. One line telling the other profiles when to pick this one, e.g. `"Max plan: long refactors."` |
 

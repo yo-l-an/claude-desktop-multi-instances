@@ -9,6 +9,12 @@ $SkillMarker = '<!-- claude-profiles:generated -->'
 $DefaultConfigDir = Join-Path $env:USERPROFILE '.claude'
 $SkillTemplate = Join-Path $Root 'templates\delegate-skill.md'
 $KnownFields = @('command', 'share', 'description')
+# Names that would clash with Claude's own commands and folders, with home folders other tools own (~/.local holds
+# binDir), or with Windows device names, which cannot be file names.
+$ReservedCommands = @('claude', 'claude-instances', 'claude-desktop', 'claude-code', 'local', 'config', 'cache')
+$DeviceNames = '^(con|prn|aux|nul|com[0-9]|lpt[0-9])$'
+# Marks a folder as a profile this tool created, so it never takes over a folder another program owns.
+$ProfileMarker = '.claude-profiles'
 # Sign-ins must stay separate; anything else in a profile may be shared.
 $NeverShared = @('.credentials.json', '.claude.json')
 # Profile commands may call each other; refuse deeper nesting so two profiles cannot call each other forever.
@@ -56,9 +62,10 @@ function Read-CliConfig([string]$Path) {
         if ($entry -isnot [Management.Automation.PSCustomObject]) { throw 'Each entry of cli.commands must be an object.' }
         $name = $null
         if ($entry.PSObject.Properties['command']) { $name = $entry.command }
-        if ($name -isnot [string] -or $name -cnotmatch '^[a-z][a-z0-9-]{0,63}$' -or $name -eq 'claude') {
-            throw "Invalid command '$name'. Use 1-64 lowercase letters, numbers, or hyphens, starting with a letter; 'claude' itself is taken."
+        if ($name -isnot [string] -or $name -cnotmatch '^[a-z][a-z0-9-]{0,63}$') {
+            throw "Invalid command '$name'. Use 1-64 lowercase letters, numbers, or hyphens, starting with a letter."
         }
+        if ($ReservedCommands -contains $name -or $name -match $DeviceNames) { throw "${name}: reserved name. Pick another command name." }
         if ($seen.ContainsKey($name)) { throw "Each command needs a unique name: $name" }
         $seen[$name] = $true
         foreach ($field in $entry.PSObject.Properties.Name) {
@@ -137,6 +144,26 @@ function Format-Skill([string]$Template, $Target) {
     $Template.Replace('{{COMMAND}}', $Target.Command).Replace('{{RUN}}', $run).Replace('{{DESCRIPTION}}', $description)
 }
 
+# A profile folder is free when missing or empty, or when it is already a Claude profile.
+function Test-ProfileFolder([string]$Dir) {
+    if (-not (Test-Path -LiteralPath $Dir)) { return $true }
+    if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return $false }
+    if (-not @(Get-ChildItem -LiteralPath $Dir -Force).Count) { return $true }
+    if ((Test-Path -LiteralPath (Join-Path $Dir $ProfileMarker)) -or (Test-Path -LiteralPath (Join-Path $Dir '.claude.json'))) { return $true }
+    # Profiles created before the marker existed carry generated skills.
+    @(Get-ChildItem -LiteralPath (Join-Path $Dir 'skills') -Directory -Filter 'delegate-to-*' -ErrorAction SilentlyContinue |
+        Where-Object { Test-Generated (Join-Path $_.FullName 'SKILL.md') $SkillMarker }).Count -gt 0
+}
+
+function Assert-CommandFree($Entry, [string]$BinDir) {
+    $others = @(Get-Command $Entry.Command -CommandType Application, ExternalScript -All -ErrorAction SilentlyContinue |
+        Where-Object { -not (Test-SamePathSafe (Split-Path -Parent $_.Source) $BinDir) })
+    if ($others.Count) { throw "$($Entry.Command) is already a command: $($others[0].Source). Pick another command name." }
+    if (-not (Test-ProfileFolder $Entry.ConfigDir)) {
+        throw "$($Entry.ConfigDir) already exists and is not a Claude profile. Pick another command name."
+    }
+}
+
 function Test-Generated([string]$Path, [string]$Marker) {
     (Test-Path -LiteralPath $Path -PathType Leaf) -and [IO.File]::ReadAllText($Path).Contains($Marker)
 }
@@ -202,6 +229,7 @@ function Main([string[]]$Arguments) {
     $config = Read-CliConfig $configPath
     $commands = $config.Commands
     $binDir = $config.BinDir
+    foreach ($entry in $commands) { Assert-CommandFree $entry $binDir }
     if ($validateOnly) { Write-Host "Valid configuration: $($commands.Count) CLI commands."; return }
     $template = [IO.File]::ReadAllText($SkillTemplate).Replace("`r`n", "`n")
 
@@ -241,6 +269,10 @@ function Main([string[]]$Arguments) {
     foreach ($entry in $commands) {
         $shared[$entry.Command] = @()
         New-Item -ItemType Directory -Force -Path $entry.ConfigDir | Out-Null
+        $marker = Join-Path $entry.ConfigDir $ProfileMarker
+        if (-not (Test-Path -LiteralPath $marker)) {
+            [IO.File]::WriteAllText($marker, "Claude Code profile for the $($entry.Command) command, created by Claude Profiles.`n", $Utf8)
+        }
         foreach ($item in $entry.Share) {
             $linked = Connect-SharedItem $item $entry.ConfigDir
             if ($linked) { $shared[$entry.Command] += $linked }
@@ -275,9 +307,6 @@ function Main([string[]]$Arguments) {
     foreach ($entry in $commands) {
         Write-Host "$($entry.Command) -> $($entry.ConfigDir)"
         if ($shared[$entry.Command].Count) { Write-Host "  shares from $($DefaultConfigDir): $($shared[$entry.Command] -join ', ')" }
-        $others = @(Get-Command $entry.Command -CommandType Application -All -ErrorAction SilentlyContinue |
-            Where-Object { -not (Test-SamePathSafe (Split-Path -Parent $_.Source) $binDir) })
-        if ($others.Count) { Write-Warning "$($entry.Command) also exists at $($others[0].Source); the folder listed first in PATH wins." }
     }
     if ($commands.Count) { Write-Host "Delegate skills in every profile: $(($profiles | ForEach-Object { 'delegate-to-' + $_.Command }) -join ', ')" }
     Write-Host "$($commands.Count) CLI commands in $binDir"
